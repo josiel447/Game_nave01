@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+  <title>Jogo de Nave</title>
+  <style>
+    body {
+      background-color: black;
+      color: white;
+      font-family: sans-serif;
+      text-align: center;
+    }
+
+    #link_jogar {
+      display: none;
+      position: absolute;
+      left: 50%;
+      top: 55%;
+      margin-left: -36px;
+      /* Metade da largura total (72px / 2) */
+      margin-top: -36px;
+      /* Metade da altura total (72px / 2) */
+      color: yellow;
+      background: url(img/botao-jogar.png);
+      font-size: 20px;
+      text-decoration: none;
+      text-shadow: 2px 2px 5px black;
+      width: 52px;
+      height: 26px;
+      padding: 23px 10px;
+    }
+  </style>
+
+  <!-- Scripts principais -->
+  <script src="animacao.js"></script>
+  <script src="teclado.js"></script>
+  <script src="colisor.js"></script>
+  <script src="fundo.js"></script>
+  <script src="nave.js"></script>
+  <script src="ovni.js"></script>
+  <script src="tiro.js"></script>
+  <script src="spritesheet.js"></script>
+  <script src="explosao.js"></script>
+  <script src="painel.js"></script>
+</head>
+
+<body>
+  <canvas id="canvas_animacao" width="500" height="500"></canvas>
+  <a id="link_jogar" href="javascript:iniciarJogo()">Jogar</a>
+
+  <p>
+    <strong>Controles:</strong><br>
+    <hr>
+    Setas &#8592 A &#8593 W &#8595 S &#8594 D Movimento<br>
+    Espaço = Tiro<br>
+    Enter = Pausa
+  </p>
+
+  <script>
+    const canvas = document.getElementById('canvas_animacao');
+    const context = canvas.getContext('2d');
+
+    let imagens, animacao, teclado, colisor, nave, painel, criadorInimigos;
+    let totalImagens = 0, carregadas = 0;
+    let musicaAcao;
+
+    carregarImagens();
+    carregarMusicas();
+
+    function carregarImagens() {
+      imagens = {
+        espaco: 'fundo-espaco.png',
+        estrelas: 'fundo-estrelas.png',
+        nuvens: 'fundo-nuvens.png',
+        nave: 'nave-spritesheet.png',
+        ovni: 'ovni.png',
+        explosao: 'explosao.png'
+      };
+
+      for (let i in imagens) {
+        const img = new Image();
+        img.src = 'img/' + imagens[i];
+        img.onload = carregando;
+        totalImagens++;
+        imagens[i] = img;
+      }
+    }
+
+    function carregando() {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(imagens.espaco, 0, 0, canvas.width, canvas.height);
+
+      context.fillStyle = 'white';
+      context.strokeStyle = 'black';
+      context.font = '50px sans-serif';
+      context.fillText("Carregando...", 120, 220);
+      context.strokeText("Carregando...", 120, 220);
+
+      carregadas++;
+      const larguraTotal = 300;
+      const progresso = (carregadas / totalImagens) * larguraTotal;
+
+      context.fillStyle = 'yellow';
+      context.fillRect(100, 260, progresso, 25);
+
+      if (carregadas === totalImagens) {
+        iniciarObjetos();
+        document.getElementById('link_jogar').style.display = 'block';
+      }
+    }
+
+    function iniciarObjetos() {
+      animacao = new Animacao(context);
+      teclado = new Teclado(document);
+      colisor = new Colisor();
+      const espaco = new Fundo(context, imagens.espaco);
+      //const estrelas = new Fundo(context, imagens.estrelas); //Test sem estrelas 
+      //const nuvens = new Fundo(context, imagens.nuvens); //Test sem nuvens 
+      nave = new Nave(context, teclado, imagens.nave, imagens.explosao);
+      painel = new Painel(context, nave);
+
+      animacao.novoSprite(espaco);
+      //animacao.novoSprite(estrelas); //Test sem estrelas 
+      //animacao.novoSprite(nuvens); //Test sem nuvens 
+      animacao.novoSprite(painel);
+      animacao.novoSprite(nave);
+
+      colisor.novoSprite(nave);
+      animacao.novoProcessamento(colisor);
+
+      espaco.velocidade = 60;
+      //estrelas.velocidade = 150; //Test sem estrelas 
+      // nuvens.velocidade = 500; //Test sem nuvens
+      nave.posicionar();
+      nave.velocidade = 400;
+
+      criacaoInimigos();
+
+      nave.acabaramVidas = function () {
+        animacao.desligar();
+        gameOver();
+      };
+
+      colisor.aoColidir = function (o1, o2) {
+        if ((o1 instanceof Tiro && o2 instanceof Ovni) ||
+          (o1 instanceof Ovni && o2 instanceof Tiro)) {
+          painel.pontuacao += 100;
+        }
+      };
+    }
+
+    function criacaoInimigos() {
+      criadorInimigos = {
+        ultimoOvni: new Date().getTime(),
+        processar: function () {
+          const agora = new Date().getTime();
+          if (agora - this.ultimoOvni > 1000) {
+            novoOvni();
+            this.ultimoOvni = agora;
+          }
+        }
+      };
+      animacao.novoProcessamento(criadorInimigos);
+    }
+
+    function novoOvni() {
+      const imgOvni = imagens.ovni;
+      const ovni = new Ovni(context, imgOvni, imagens.explosao);
+      ovni.velocidade = Math.floor(500 + Math.random() * 500);
+      ovni.x = Math.floor(Math.random() * (canvas.width - imgOvni.width));
+      ovni.y = -imgOvni.height;
+
+      animacao.novoSprite(ovni);
+      colisor.novoSprite(ovni);
+    }
+
+    function carregarMusicas() {
+      musicaAcao = new Audio('audio/linkin-park-in-the-end.mp3');
+      musicaAcao.volume = 0.3;
+      musicaAcao.loop = true;
+    }
+
+    function ativarTiro(ativar) {
+      teclado.disparou(ESPACO, ativar ? () => nave.atirar() : null);
+    }
+
+    function pausarJogo() {
+      if (animacao.ligado) {
+        animacao.desligar();
+        ativarTiro(false);
+        context.save();
+        context.fillStyle = 'white';
+        context.font = '50px sans-serif';
+        context.fillText("Pausado", 160, 220);
+        context.restore();
+      } else {
+        criadorInimigos.ultimoOvni = new Date().getTime();
+        animacao.ligar();
+        ativarTiro(true);
+      }
+    }
+
+    function iniciarJogo() {
+      criadorInimigos.ultimoOvni = new Date().getTime();
+      ativarTiro(true);
+      teclado.disparou(ENTER, pausarJogo);
+      document.getElementById('link_jogar').style.display = 'none';
+      painel.pontuacao = 0;
+      musicaAcao.play();
+      animacao.ligar();
+    }
+
+    function removerInimigos() {
+      animacao.sprites = animacao.sprites.filter(s => !(s instanceof Ovni));
+    }
+
+    function gameOver() {
+      ativarTiro(false);
+      teclado.disparou(ENTER, null);
+      musicaAcao.pause();
+      musicaAcao.currentTime = 0;
+      context.drawImage(imagens.espaco, 0, 0, canvas.width, canvas.height);
+      context.fillStyle = 'red';
+      context.font = '70px sans-serif';
+      context.fillText("GAME OVER", 70, 240);
+      removerInimigos();
+      nave.vidasExtras = 5;
+      nave.posicionar();
+      animacao.novoSprite(nave);
+      colisor.novoSprite(nave);
+      document.getElementById('link_jogar').style.display = 'block';
+    }
+  </script>
+
+  
+<!-- 
+<footer>
+   <p>Josiel Dos Santos Matricula: 202511319</p>
+    <p>Tanhana Bulhões Campos Matrícula: 202520720</p>
+  </footer>-->
+
+</body>
+
+</html>
